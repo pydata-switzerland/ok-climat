@@ -3,6 +3,19 @@
 This file holds the initial plan, approved at the start of the work on issue #11, and its revisions.
 The newest revision comes first; the initial plan text at the bottom is kept as it was.
 
+## Status (2026-11-30)
+
+- **Phase A done.** OK Climat's script and CSV are in `db/` and `data/` (PR #13, merged). The script
+  was fixed (role created before the grant, missing `;` added). The tables run locally in Postgres
+  and are read from Python with `db/read_table.py`.
+- **pixi** now has the Windows settings and `psycopg` (issue #14, PR #15, merged). Tested on
+  macOS and Windows; Linux not tested.
+- **Golden set** shared with OK Climat (`golden_set_corrected.csv`, `ANNOTATION_GUIDELINES.md`).
+  It comes from the examples hand-picked at the hackathon. Corrections and flags were added here.
+- **Open with OK Climat:** 5 kW vs. 10 kW for PV-EauCd; the schema questions in phase F.
+- **Next:** merge `main` into this branch, then phase B, step 1: freeze the input texts for the 19
+  golden IDs.
+
 ## Revised plan (2026-11-15), after the meeting with OK Climat
 
 ### What changed
