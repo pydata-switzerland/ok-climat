@@ -16,6 +16,35 @@ The newest revision comes first; the initial plan text at the bottom is kept as 
 - **Next:** merge `main` into this branch, then phase B, step 1: freeze the input texts for the 19
   golden IDs.
 
+## Status (2026-12-06)
+
+- `main` merged into this branch.
+- Remote access to OK Climat's server works. Next there: look at the scripts and at the Postgres
+  tables and view, then reply to OK Climat.
+- **Decision: build the eval framework first, freeze inputs later.** Scraping and docling still
+  miss subsidies, so the texts are not frozen or committed yet (`pipeline/texts/` stays ignored).
+  The eval code takes the texts folder as a parameter, and a row without a usable text is labelled
+  `no_input`, not counted as an LLM error. Order: LLM eval first, scraping eval later with its own
+  labels, then end-to-end (component-level evaluation, error attribution).
+- 15 of the 19 golden IDs have a local text; 151, 410, 4605 and 99999 have none yet.
+- **Parked question, to start from next time:** which parts of `analyze_files_for_sub_id` in
+  `pipeline/analyze_subsidies.py` make it hard to call from an eval script? Look at what it reads
+  from disk, what it prints, what it returns and what is hard-coded. This leads to `analyze()`
+  (phase C).
+- **Parked questions for OK Climat (not urgent):** direct Postgres access from outside, or only
+  via RDP? Is our database role read-only or can it write? Which Python version runs on the server?
+  Standard case for PV-EauCd: 5 kW or 10 kW?
+- **Notes on `pipeline/save_markdown.py` (added by OK Climat; not acted on yet):**
+  - The `UPDATE` is built with an f-string and quotes are escaped by hand. A parameterized query
+    (`cur.execute("... SET markdown = %s WHERE subv_det_id = %s", (md, subv_det_id))`) avoids SQL
+    injection and should make the `\n\n` replacement unnecessary.
+  - In the PDF branch, the error messages print `url`, which is only set for HTML rows: a failed
+    PDF either raises `NameError` or names the previous web page.
+  - A Chrome driver is started at the top and never closed; each HTML row starts its own anyway.
+  - `position = position + 1` inside the `for` loop has no effect.
+  - Database credentials are hard-coded; they could come from environment variables.
+  - `limit 10` processes 10 rows per run, so the script must be run several times.
+
 ## Revised plan (2026-11-15), after the meeting with OK Climat
 
 ### What changed
