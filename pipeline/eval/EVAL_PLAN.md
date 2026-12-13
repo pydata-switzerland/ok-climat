@@ -45,6 +45,65 @@ The newest revision comes first; the initial plan text at the bottom is kept as 
   - Database credentials are hard-coded; they could come from environment variables.
   - `limit 10` processes 10 rows per run, so the script must be run several times.
 
+## Status (2026-12-13)
+
+### Done
+- `analyze_subsidies.py` refactored into layers (committed up to "Add main_LLM_analysis ..."):
+  - `analyze(markdown, ...) -> dict`: one text in, prompt + LLM call + "(4)" extraction, returns
+    `amount_raw`, `raw_response`, `model`. No file access, no prints; raises on API errors.
+  - `analyze_files_for_sub_id(...)`: loops over the files, keeps the **first non-zero** amount,
+    returns `{"amount_raw", "per_file"}`; per-file API errors are caught and stored in `per_file`.
+  - `main_LLM_analysis(sub_id, texts_dir=...)`: **single entry point** for CLI and eval (looks up
+    type, definition, files, API key; raises instead of `exit`). Still writes `results/*.json`.
+  - Subsidy definitions moved to `pipeline/subsidy_defs.json`; generic loader
+    `load_by_subsidy_type`; default file names are constants at the top of the script.
+- `eval/evaluate.py`: `predict()` calls `main_LLM_analysis` per golden row (status `ok` /
+  `error` / `no_input`); a minimal `parse_amount()` + `score()` (correct within 1 CHF, accuracy over
+  analysed rows only). The scoring was written quickly and still needs a walkthrough.
+
+### Decisions
+- **The eval must run exactly the production code path** (avoid eval/production skew): anything
+  that affects the result lives behind `main_LLM_analysis`; the eval only chooses inputs and scores.
+- **The baseline does not have to match the hackathon version**: it is simply the first score
+  measured by this eval.
+- API key stays an environment variable (`OPENROUTER_API_KEY`), never in code or CLI arguments.
+- Changes to prompt, annotations and LLM instructions come **after** the eval runs (OK Climat
+  answered open questions in `ANNOTATION_GUIDELINES.md`; use them then, maybe in a call/meeting).
+
+### First full run (not saved, before scoring existed): what it showed
+- Correct: 118, 398, 406. 522: the amount is on a bullet line after "(4) ...:" and the extraction
+  gives "0" (parsing error). 2939, 3732, 1171, 2828, 84: amounts are in an external PDF/calculator,
+  not in the text (scraping problem). 2218, 2041, 2290, 3669, 412: LLM says "NO" although the golden
+  set says yes (wrong page or LLM miss, to check). The answer format varies between runs (LLM
+  non-determinism), so the parser must be robust.
+
+### Next steps (in this order)
+1. Commit the uncommitted work (`analyze_subsidies.py`: `per_file` in the return value;
+   `eval/evaluate.py`: predict + minimal scoring). Add `__pycache__/` to `.gitignore`.
+2. Walk through `parse_amount()` and `score()` until they are fully understood; docstrings and
+   comments everywhere.
+3. Save each run: predictions to `eval/runs/<timestamp>_predictions.csv`, one line per run in
+   `eval/runs.csv` (date, git commit, model, score). Re-score saved predictions without LLM calls.
+4. Run the full golden set and record the **baseline**.
+5. Error categories (parsing / missing input / LLM) for the wrong rows (error analysis).
+6. Optional cleanup: move the `results/*.json` saving from `main_LLM_analysis` into `__main__`;
+   remove the outdated commented commands at the end of `analyze_subsidies.py`; README note on
+   setting `OPENROUTER_API_KEY` (Mac and Windows).
+
+### Ideas for phase D (after the baseline, one change per run)
+- Instructions and definitions in separate files, loaded per subsidy type (modular prompts).
+- Structured output (base, per-kW amount, flags such as `steep_only`) + a Python function for the
+  10 kW amount.
+- Look at all documents of a subsidy and choose the best answer (aggregation) instead of the first
+  non-zero amount.
+- Use the keywords found during scraping to select the relevant parts of the text instead of listing
+  all keywords in the prompt.
+
+### Server (parked)
+- RDP failed on 2026-12-11: the home IP is dynamic (IPv4 changed; the IPv6 suffix rotates). Ask OK
+  Climat to allow the new IPv4, or better the IPv6 /64 prefix. Then check `E:\subventions` and
+  count rows with `markdown` in `llm.subv_llm_detail` (55 expected).
+
 ## Revised plan (2026-11-15), after the meeting with OK Climat
 
 ### What changed
