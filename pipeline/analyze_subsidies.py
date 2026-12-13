@@ -4,6 +4,11 @@ import os
 import requests
 import glob
 
+URL_TYPE_FILE = "url_type_dict.json"
+KEYWORDS_FILE = "keywords_dict.json"
+SUBSIDY_DEFS_FILE = "subsidy_defs.json"
+TEXTS_DIR = "texts/"
+
 def load_url_type_dict(url_type_dict_path="url_type_dict.json"):
     """Load the url_type_dict.json file."""
     try:
@@ -195,58 +200,44 @@ def analyze_files_for_sub_id(api_key, files, subsidy_type, keywords_file, subsid
 
 	return {"amount_raw": total_subsidy, "per_file": per_file}
     
-
-if __name__ == "__main__":
-	parser = argparse.ArgumentParser(description="Analyze Swiss municipal documents for subsidies using LLM.")
-	parser.add_argument("--sub_id", required=True, help="Subsidy ID (e.g., 2041).")
-	parser.add_argument("--url_type_dict", default="url_type_dict.json", help="Path to url_type_dict.json file.")
-	parser.add_argument("--keywords_file", default="keywords_dict.json", help="Path to keywords JSON dictionary file.")
-	parser.add_argument("--subsidy_def_file", default="subsidy_defs.json", help="Path to subsidy defs JSON dictionary file.")
-
-	args = parser.parse_args()
+def main_LLM_analysis(sub_id, url_type_file=URL_TYPE_FILE, keywords_file=KEYWORDS_FILE, defs_file=SUBSIDY_DEFS_FILE, texts_dir=TEXTS_DIR):
 
 	# Load the url_type_dict to get the subsidy_type
-	url_type_dict = load_url_type_dict(args.url_type_dict)
+	url_type_dict = load_url_type_dict(url_type_file)
 	
-	# Exit if the dictionary does not exist
+	# Raise an error if the dictionary mapping sub_id to subsidy type could not be loaded
 	if not url_type_dict:
-		print(f"✗ Error: Dictionary holding subsidies not found.")
-		exit(1)
+		raise FileNotFoundError(f"Dictionary holding subsidies not found: {url_type_file}")
 
-	# Exit if the subID is not present in url_type_dict
-	if args.sub_id not in url_type_dict:
-		print(f"✗ Error: Subsidy ID '{args.sub_id}' not found in {args.url_type_dict}.")
-		exit(1)
+	# Raise an error if the sub_id is not in the dictionary
+	if sub_id not in url_type_dict:
+		raise ValueError(f"Subsidy ID '{sub_id}' not found in {url_type_file}")
 
 	# Get subsidy type
-	subsidy_type = url_type_dict[args.sub_id]["type_subv"]
+	subsidy_type = url_type_dict[sub_id]["type_subv"]
 
 	# Get subsidy definition
-	subsidy_def = load_by_subsidy_type(args.subsidy_def_file, subsidy_type)
+	subsidy_def = load_by_subsidy_type(defs_file, subsidy_type)
 
-	# Exit if no subsidy definition
+	# Raise an error if there is no definition for this subsidy type (setup mistake, not "no subsidy")
 	if not subsidy_def:
-		print(f"✗ Error: No definition for subsidy type '{subsidy_type}' in {args.subsidy_def_file}.")
-		exit(1)
+		raise ValueError(f"No definition for subsidy type '{subsidy_type}' in {defs_file}")
 
-	print(f"\n🔎 Starting analysis for subsidy ID: {args.sub_id} (Type: {subsidy_type})")
+	print(f"\n🔎 Starting analysis for subsidy ID: {sub_id} (Type: {subsidy_type})")
 
-	# Find all files for this sub_id
-	files = find_files_for_sub_id(args.sub_id)
+	# Find all text files for this sub_id; raise an error if there are none (the eval labels this "no_input")
+	files = find_files_for_sub_id(sub_id, texts_dir)
 	if not files:
-		print(f"✗ No files found for sub_id {args.sub_id} in texts/.")
-		exit(1)
-	print(f"Found {len(files)} files for sub_id {args.sub_id}.")
+		raise FileNotFoundError(f"No files found for sub_id {sub_id} in {texts_dir}")
+	print(f"Found {len(files)} files for sub_id {sub_id}.")
 
-	# Get API key saved locally under the alias 'OPENROUTER_API_KEY' 
+	# Get the OpenRouter API key from the environment variable; raise an error if it is not set
 	api_key = os.getenv("OPENROUTER_API_KEY")
 	if not api_key:
-		print("✗ Error: OPENROUTER_API_KEY environment variable not set.")
-		print("Please set it with: export OPENROUTER_API_KEY='your-key-here'")
-		exit(1)
+		raise EnvironmentError("OPENROUTER_API_KEY environment variable not set. Set it with: export OPENROUTER_API_KEY='your-key-here'")
 
 	# Analyze all files and get the first valid 10 kW subsidy amount
-	result = analyze_files_for_sub_id(api_key, files, subsidy_type, args.keywords_file, subsidy_def)
+	result = analyze_files_for_sub_id(api_key, files, subsidy_type, keywords_file, subsidy_def)
 
 	# Save the result
 	results_dir = "results"
@@ -255,17 +246,30 @@ if __name__ == "__main__":
 
 	# Make result dictionary
 	result_data = {
-		"sub_id": args.sub_id,
+		"sub_id": sub_id,
 		"subsidy_type": subsidy_type,
 		"total_subsidy_10kW": result["amount_raw"]
 	}
-	result_file_path = os.path.join(results_dir, f"{args.sub_id}_analysis.json")
+	result_file_path = os.path.join(results_dir, f"{sub_id}_analysis.json")
 	with open(result_file_path, "w", encoding="utf-8") as f:
 		json.dump(result_data, f, indent=4)
 
 	print(f"\n✅ Analysis completed successfully. Result saved to {result_file_path}")
 
+	return result_data
 
+
+if __name__ == "__main__":
+	parser = argparse.ArgumentParser(description="Analyze Swiss municipal documents for subsidies using LLM.")
+	parser.add_argument("--sub_id", required=True, help="Subsidy ID (e.g., 2041).")
+	parser.add_argument("--url_type_dict", default=f"{URL_TYPE_FILE}", help="Path to url_type_dict.json file.")
+	parser.add_argument("--keywords_file", default=f"{KEYWORDS_FILE}", help="Path to keywords JSON dictionary file.")
+	parser.add_argument("--subsidy_def_file", default=f"{SUBSIDY_DEFS_FILE}", help="Path to subsidy defs JSON dictionary file.")
+	parser.add_argument("--texts_dir", default=f"{TEXTS_DIR}", help="Path to markdown files to be analysed.")
+
+	args = parser.parse_args()
+
+	main_LLM_analysis(args.sub_id, args.url_type_dict, args.keywords_file, args.subsidy_def_file, args.texts_dir)
 
 
 
