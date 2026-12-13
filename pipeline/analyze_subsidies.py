@@ -140,17 +140,22 @@ def analyze_files_for_sub_id(api_key, files, subsidy_type, keywords_file, subsid
 		keywords_file : path to JSON file with keywords per subsidy type
 		subsidy_def : definition of the subsidy
 	Returns:
-		string with raw subsidy amount 
+		Python dict with keys:
+			amount_raw : first non-zero amount found, or "0"
+			per_file : list of dicts (file, amount_raw, raw_response, error), one per analysed file 
 	"""
 	
 	# Default to 0 if no valid subsidy is found
 	total_subsidy = "0"
+	
+	# Initialise result list
+	per_file = []
 
 	# Get keywords for subsidy type
 	keywords = load_by_subsidy_type(keywords_file, subsidy_type)
 	if not keywords:
 		print(f"✗ No keywords found for {subsidy_type}. Skipping...")
-		return total_subsidy
+		return {"amount_raw": total_subsidy, "per_file": per_file}
 
 	# Run over all files associated with the specific subsidy 
 	for file_path in files:
@@ -165,6 +170,10 @@ def analyze_files_for_sub_id(api_key, files, subsidy_type, keywords_file, subsid
 			# Call LLM model, analyse and extract its result
 			result = analyze(document_content, subsidy_type, subsidy_def, keywords, api_key)
 			
+			# Append LLM result to list 
+			per_file.append({"file": file_path, "amount_raw": result["amount_raw"],
+					"raw_response": result["raw_response"], "error": None})
+
 			# Print raw model response
 			print(f'\n>>> Printing raw result: \n\n{result["raw_response"]}')
 			
@@ -175,10 +184,16 @@ def analyze_files_for_sub_id(api_key, files, subsidy_type, keywords_file, subsid
 
 		# Catch errors (e.g. API failure), print them and continue with the next file
 		except Exception as e:
+
 			print(f"✗ Error analyzing {file_path}: {e}")
+
+			# Append failed LLM result to list 
+			per_file.append({"file": file_path, "amount_raw": None,
+					"raw_response": None, "error": str(e)})
+
 			continue
 
-	return total_subsidy
+	return {"amount_raw": total_subsidy, "per_file": per_file}
     
 
 if __name__ == "__main__":
@@ -231,7 +246,7 @@ if __name__ == "__main__":
 		exit(1)
 
 	# Analyze all files and get the first valid 10 kW subsidy amount
-	total_subsidy = analyze_files_for_sub_id(api_key, files, subsidy_type, args.keywords_file, subsidy_def)
+	result = analyze_files_for_sub_id(api_key, files, subsidy_type, args.keywords_file, subsidy_def)
 
 	# Save the result
 	results_dir = "results"
@@ -242,7 +257,7 @@ if __name__ == "__main__":
 	result_data = {
 		"sub_id": args.sub_id,
 		"subsidy_type": subsidy_type,
-		"total_subsidy_10kW": total_subsidy
+		"total_subsidy_10kW": result["amount_raw"]
 	}
 	result_file_path = os.path.join(results_dir, f"{args.sub_id}_analysis.json")
 	with open(result_file_path, "w", encoding="utf-8") as f:
