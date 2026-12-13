@@ -23,14 +23,14 @@ def find_files_for_sub_id(sub_id, texts_dir="texts"):
     files = glob.glob(os.path.join(texts_dir, pattern))
     return files
 
-def load_keywords_from_json(keywords_file, subsidy_type):
-    """Load keywords for a specific subsidy type from keywords_dict.json."""
+def load_by_subsidy_type(json_file, subsidy_type):
+    """Load info for a specific subsidy type from a json dictionary"""
     try:
-        with open(keywords_file, "r", encoding="utf-8") as f:
-            keywords_dict = json.load(f)
-        return keywords_dict.get(subsidy_type, [])
+        with open(json_file, "r", encoding="utf-8") as f:
+            json_dict = json.load(f)
+        return json_dict.get(subsidy_type, [])
     except Exception as e:
-        print(f"✗ Error loading keywords: {e}")
+        print(f"✗ Error loading info from json dict: {e}")
         return []    
 
 
@@ -147,7 +147,7 @@ def analyze_files_for_sub_id(api_key, files, subsidy_type, keywords_file, subsid
 	total_subsidy = "0"
 
 	# Get keywords for subsidy type
-	keywords = load_keywords_from_json(keywords_file, subsidy_type)
+	keywords = load_by_subsidy_type(keywords_file, subsidy_type)
 	if not keywords:
 		print(f"✗ No keywords found for {subsidy_type}. Skipping...")
 		return total_subsidy
@@ -186,46 +186,49 @@ if __name__ == "__main__":
 	parser.add_argument("--sub_id", required=True, help="Subsidy ID (e.g., 2041).")
 	parser.add_argument("--url_type_dict", default="url_type_dict.json", help="Path to url_type_dict.json file.")
 	parser.add_argument("--keywords_file", default="keywords_dict.json", help="Path to keywords JSON dictionary file.")
+	parser.add_argument("--subsidy_def_file", default="subsidy_defs.json", help="Path to subsidy defs JSON dictionary file.")
 
 	args = parser.parse_args()
 
 	# Load the url_type_dict to get the subsidy_type
 	url_type_dict = load_url_type_dict(args.url_type_dict)
+	
+	# Exit if the dictionary does not exist
 	if not url_type_dict:
+		print(f"✗ Error: Dictionary holding subsidies not found.")
 		exit(1)
 
+	# Exit if the subID is not present in url_type_dict
 	if args.sub_id not in url_type_dict:
 		print(f"✗ Error: Subsidy ID '{args.sub_id}' not found in {args.url_type_dict}.")
 		exit(1)
 
+	# Get subsidy type
 	subsidy_type = url_type_dict[args.sub_id]["type_subv"]
 
-	# Define subsidy_def based on subsidy_type
-	if subsidy_type == "PV":
-		subsidy_def = "Photovoltaic (PV) subsidies typically support the installation of solar panels on residential or commercial buildings. They may include fixed amounts per kW installed, total caps, or specific requirements for eligibility such as building type, location, or installation date."
-	elif subsidy_type == "PV-EauCd":
-		subsidy_def = "PV-EauCd (Photovoltaic water heating) subsidies are designed to encourage the use of solar thermal systems for water heating. These subsidies may be calculated based on the area of solar collectors installed (e.g., CHF per square meter) rather than per kW, and often have specific requirements regarding system design, installation, and performance."
-	else:
-		print(f"✗ Error: Unknown subsidy type '{subsidy_type}'.")
+	# Get subsidy definition
+	subsidy_def = load_by_subsidy_type(args.subsidy_def_file, subsidy_type)
+
+	# Exit if no subsidy definition
+	if not subsidy_def:
+		print(f"✗ Error: No definition for subsidy type '{subsidy_type}' in {args.subsidy_def_file}.")
 		exit(1)
 
-	print(f"🔎 Starting analysis for subsidy ID: {args.sub_id} (Type: {subsidy_type})")
+	print(f"\n🔎 Starting analysis for subsidy ID: {args.sub_id} (Type: {subsidy_type})")
 
 	# Find all files for this sub_id
 	files = find_files_for_sub_id(args.sub_id)
 	if not files:
 		print(f"✗ No files found for sub_id {args.sub_id} in texts/.")
 		exit(1)
-
 	print(f"Found {len(files)} files for sub_id {args.sub_id}.")
 
+	# Get API key saved locally under the alias 'OPENROUTER_API_KEY' 
 	api_key = os.getenv("OPENROUTER_API_KEY")
 	if not api_key:
 		print("✗ Error: OPENROUTER_API_KEY environment variable not set.")
 		print("Please set it with: export OPENROUTER_API_KEY='your-key-here'")
 		exit(1)
-		
-	print("subsidy_type:", subsidy_type)
 
 	# Analyze all files and get the first valid 10 kW subsidy amount
 	total_subsidy = analyze_files_for_sub_id(api_key, files, subsidy_type, args.keywords_file, subsidy_def)
@@ -235,6 +238,7 @@ if __name__ == "__main__":
 	if not os.path.exists(results_dir):
 		os.makedirs(results_dir)
 
+	# Make result dictionary
 	result_data = {
 		"sub_id": args.sub_id,
 		"subsidy_type": subsidy_type,
@@ -245,6 +249,13 @@ if __name__ == "__main__":
 		json.dump(result_data, f, indent=4)
 
 	print(f"\n✅ Analysis completed successfully. Result saved to {result_file_path}")
+
+
+
+
+
+
+
 
 
 # python analyze_subsidies.py --subsidy_file texts/thermische_solaranlagen_luzern.md --subsidy_type PV --keywords_file keywords_dict.json
