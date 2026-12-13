@@ -248,7 +248,8 @@ def main_LLM_analysis(sub_id, url_type_file=URL_TYPE_FILE, keywords_file=KEYWORD
 	result_data = {
 		"sub_id": sub_id,
 		"subsidy_type": subsidy_type,
-		"total_subsidy_10kW": result["amount_raw"]
+		"total_subsidy_10kW": result["amount_raw"],
+		"per_file": result["per_file"],
 	}
 	result_file_path = os.path.join(results_dir, f"{sub_id}_analysis.json")
 	with open(result_file_path, "w", encoding="utf-8") as f:
